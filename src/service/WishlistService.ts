@@ -29,6 +29,8 @@ class WishlistService {
      */
     private readonly DYNAMIC_STORE_URL = "https://store.steampowered.com/dynamicstore/userdata/";
     public pageFetch: typeof fetch | undefined;
+    /** Shows the one-time data notice; resolves true to keep alerts on. Set at startup. */
+    public askConsent: (() => Promise<boolean>) | undefined;
     private readonly WISHLIST_HOST = "api.steampowered.com";
     private readonly WISHLIST_PATH = "/IWishlistService/GetWishlist/v1/";
     private readonly MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
@@ -183,12 +185,31 @@ class WishlistService {
     public async check(): Promise<{ found: number; checked: number; error?: string; seeded?: boolean; limited?: { checked: number; total: number } }> {
         if (this.running) return { found: 0, checked: 0, error: "busy" };
         this.running = true;
+        // stop() bumps the generation, so turning alerts off or unloading
+        // ends this check at its next step and no further requests go out.
+        const generation = this.generation;
+        const stopped = () => generation !== this.generation;
+        const cancelled = { found: 0, checked: 0, error: "cancelled" };
 
         try {
             const enabled = await SETTINGS.load(Setting.WISHLIST_ALERTS);
             if (!enabled) return { found: 0, checked: 0, error: "disabled" };
 
+            // Say what gets sent, once, before anything is.
+            if (!(await SETTINGS.load(Setting.WISHLIST_NOTICE_SEEN))) {
+                if (!this.askConsent) return cancelled;
+                const keepOn = await this.askConsent();
+                if (stopped()) return cancelled;
+                await SETTINGS.save(Setting.WISHLIST_NOTICE_SEEN, true);
+                if (!keepOn) {
+                    await SETTINGS.save(Setting.WISHLIST_ALERTS, false);
+                    await this.stop();
+                    return { found: 0, checked: 0, error: "declined" };
+                }
+            }
+
             const { appIds, total, error } = await this.fetchWishlistAppIds();
+            if (stopped()) return cancelled;
             if (error) {
                 return { found: 0, checked: 0, error };
             }
@@ -208,7 +229,8 @@ class WishlistService {
             // Resolve ITAD ids, reusing anything already mapped this session.
             const unknownAppIds = appIds.filter(id => !this.idCache.has(id));
             if (unknownAppIds.length > 0) {
-                const resolved = await priceService.lookupItadIds(unknownAppIds);
+                const resolved = await priceService.lookupItadIds(unknownAppIds, stopped);
+                if (stopped()) return cancelled;
                 for (const [appId, gameId] of resolved) this.idCache.set(appId, gameId);
             }
 
@@ -219,7 +241,8 @@ class WishlistService {
             }
             if (gameIdByApp.size === 0) return { found: 0, checked: appIds.length, limited };
 
-            const dealsByGame = await priceService.getDealsForGameIds([...gameIdByApp.values()]);
+            const dealsByGame = await priceService.getDealsForGameIds([...gameIdByApp.values()], stopped);
+            if (stopped()) return cancelled;
 
             // An empty map means the price fetch failed, not that every sale
             // ended. Writing state from it would clear the alert history - so
@@ -246,6 +269,7 @@ class WishlistService {
             // The first pass only establishes a baseline - see planAnnouncements.
             const isFirstRun = !(await SETTINGS.load(Setting.WISHLIST_SEEDED));
             const { announce, nextSeen } = planAnnouncements(candidates, seen, isFirstRun);
+            if (stopped()) return cancelled;
 
             if (announce.length > 0) await this.announce(announce);
 
@@ -253,7 +277,7 @@ class WishlistService {
             // Saved for the deals page, with titles filled in here so the page opens ready.
             const rows = buildRowDeals(candidates);
             carryOverTitles(rows, await SETTINGS.load(Setting.WISHLIST_DEALS));
-            await fillMissingTitles(rows, id => priceService.getGameTitle(id));
+            await fillMissingTitles(rows, id => priceService.getGameTitle(id), { shouldStop: stopped });
             await SETTINGS.save(Setting.WISHLIST_DEALS, rows);
             await SETTINGS.save(Setting.WISHLIST_LAST_CHECK, Date.now());
             if (isFirstRun) await SETTINGS.save(Setting.WISHLIST_SEEDED, true);

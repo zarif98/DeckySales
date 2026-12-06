@@ -1,6 +1,6 @@
 {
   "name": "deckysales",
-  "version": "1.2.8",
+  "version": "1.2.9",
   "description": "Cross-store price comparison and wishlist sale alerts for the Steam Deck store, powered by IsThereAnyDeal.",
   "type": "module",
   "scripts": {

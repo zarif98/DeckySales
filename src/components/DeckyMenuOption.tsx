@@ -58,6 +58,7 @@ const DeckyMenuOption = () => {
     if (error === 'noSteamId') return t("settings.wishlist.error.noSteamId");
     if (error === 'emptyWishlist') return t("settings.wishlist.error.emptyWishlist");
     if (error === 'noPrices') return t("settings.wishlist.status.noPrices");
+    if (error === 'declined') return t("settings.wishlist.status.declined");
     return t("settings.wishlist.error.generic");
   };
 
@@ -71,6 +72,8 @@ const DeckyMenuOption = () => {
     setWishlistStatus(null);
     try {
       const result = await wishlistService.check();
+      // Turned off from the one-time notice: reflect it in the toggle.
+      if (result.error === 'declined' && wishlistAlerts) toggleWishlistAlerts();
       let status: string;
       if (result.error) {
         status = wishlistErrorText(result.error);

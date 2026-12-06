@@ -177,7 +177,7 @@ class PriceService {
      * Returns a map of gameId -> deals sorted cheapest first. Failures return an
      * empty map rather than throwing, so callers degrade instead of breaking.
      */
-    public async getDealsForGameIds(gameIds: string[]): Promise<Map<string, Deal[]>> {
+    public async getDealsForGameIds(gameIds: string[], shouldStop?: () => boolean): Promise<Map<string, Deal[]>> {
         const out = new Map<string, Deal[]>();
         if (gameIds.length === 0) return out;
 
@@ -189,6 +189,7 @@ class PriceService {
         if (!this.isAllowedApiUrl(pricesUrl)) return out;
 
         for (let i = 0; i < gameIds.length; i += this.MAX_BULK_IDS) {
+            if (shouldStop?.()) break;
             const chunk = gameIds.slice(i, i + this.MAX_BULK_IDS);
             try {
                 const res = await fetchNoCors(pricesUrl, {
@@ -218,7 +219,7 @@ class PriceService {
      * Bulk-resolve Steam app ids to ITAD game ids. Returns a map keyed by the
      * Steam app id (as a string) for the ids that ITAD recognised.
      */
-    public async lookupItadIds(appIds: string[]): Promise<Map<string, string>> {
+    public async lookupItadIds(appIds: string[], shouldStop?: () => boolean): Promise<Map<string, string>> {
         const out = new Map<string, string>();
 
         const safeAppIds = appIds.filter(id => isValidAppId(id));
@@ -231,6 +232,7 @@ class PriceService {
         if (!this.isAllowedApiUrl(lookupUrl)) return out;
 
         for (let i = 0; i < safeAppIds.length; i += this.MAX_BULK_IDS) {
+            if (shouldStop?.()) break;
             const chunk = safeAppIds.slice(i, i + this.MAX_BULK_IDS);
             try {
                 const res = await fetchNoCors(lookupUrl, {

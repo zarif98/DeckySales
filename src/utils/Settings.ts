@@ -22,6 +22,7 @@ export enum Setting {
   WISHLIST_SEEN = "wishlistSeen",
   WISHLIST_DEALS = "wishlistDeals",
   WISHLIST_SEEDED = "wishlistSeeded",
+  WISHLIST_NOTICE_SEEN = "wishlistNoticeSeen",
   WISHLIST_LAST_CHECK = "wishlistLastCheck",
 }
 
@@ -71,6 +72,7 @@ export class Settings {
     wishlistSeen: {},
     wishlistDeals: {},
     wishlistSeeded: false,
+    wishlistNoticeSeen: false,
     wishlistLastCheck: 0,
   };
 

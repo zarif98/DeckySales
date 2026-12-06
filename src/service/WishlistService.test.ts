@@ -38,6 +38,8 @@ interface WorldState {
      * route is unavailable and the service must fall back to the public API.
      */
     clientWishlist?: number[];
+    /** Answer to the one-time data notice; defaults to keeping alerts on. */
+    consent?: boolean;
     /** Steam app id -> ITAD game id. Missing entries mean ITAD does not know it. */
     itadIds: Record<string, string>;
     /** ITAD game id -> the offers live right now. */
@@ -126,7 +128,7 @@ function makeDecky(world: WorldState) {
         },
     };
 
-    return { handlers, toasts, settingsStore, requests };
+    return { handlers, toasts, settingsStore, requests, noticesShown: 0 };
 }
 
 /** Fresh module instances plus a wired-up fake device. */
@@ -152,6 +154,7 @@ async function boot(world: WorldState) {
 
     Cache.init();
     Settings.init();
+    wishlistService.askConsent = async () => { harness.noticesShown++; return world.consent ?? true; };
 
     // The in-client route goes through the page's own fetch, not Decky's
     // fetchNoCors, because only the page carries the Steam store session. Leaving
@@ -600,5 +603,61 @@ describe("wishlists larger than the check limit", () => {
         const result = await wishlistService.check();
 
         expect(result.limited).toBeUndefined();
+    });
+});
+
+describe("data notice and cancellation", () => {
+    const itadRequests = (requests: { url: string }[]) => requests.filter(r => r.url.includes("isthereanydeal.com"));
+
+    it("shows the notice once, before anything goes to IsThereAnyDeal", async () => {
+        const world = makeWorld({ deals: { "game-bg3": [deal()] } });
+        const harness = await boot(world);
+        let sentBeforeNotice = -1;
+        harness.wishlistService.askConsent = async () => { harness.noticesShown++; sentBeforeNotice = itadRequests(harness.requests).length; return true; };
+
+        await harness.wishlistService.check();
+        await harness.wishlistService.check();
+
+        expect(harness.noticesShown).toBe(1);
+        expect(sentBeforeNotice).toBe(0);
+        expect(itadRequests(harness.requests).length).toBeGreaterThan(0);
+    });
+
+    it("turns alerts off and sends nothing when the user declines", async () => {
+        const world = makeWorld({ consent: false, deals: { "game-bg3": [deal()] } });
+        const { wishlistService, requests, settingsStore } = await boot(world);
+
+        const result = await wishlistService.check();
+
+        expect(result.error).toBe("declined");
+        expect(settingsStore["wishlistAlerts"]).toBe(false);
+        expect(itadRequests(requests)).toEqual([]);
+    });
+
+    it("sends nothing if no notice can be shown", async () => {
+        const world = makeWorld({ deals: { "game-bg3": [deal()] } });
+        const { wishlistService, requests } = await boot(world);
+        wishlistService.askConsent = undefined;
+
+        await wishlistService.check();
+
+        expect(itadRequests(requests)).toEqual([]);
+    });
+
+    it("stops a running check when alerts are turned off", async () => {
+        const world = makeWorld({ deals: { "game-bg3": [deal()] } });
+        const harness = await boot(world);
+        const original = harness.handlers.fetchNoCors;
+        // Turn alerts off the moment the first ITAD request goes out.
+        (await import("@decky/api") as any).deckyApi.fetchNoCors = async (url: string, init?: any) => {
+            if (url.includes("isthereanydeal.com/lookup")) await harness.wishlistService.stop();
+            return original(url, init);
+        };
+
+        const result = await harness.wishlistService.check();
+
+        expect(result.error).toBe("cancelled");
+        expect(harness.requests.some(r => r.url.includes("/games/prices/"))).toBe(false);
+        expect(harness.toasts).toEqual([]);
     });
 });
