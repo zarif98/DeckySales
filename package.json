@@ -1,6 +1,6 @@
 {
   "name": "deckysales",
-  "version": "1.2.7",
+  "version": "1.2.8",
   "description": "Cross-store price comparison and wishlist sale alerts for the Steam Deck store, powered by IsThereAnyDeal.",
   "type": "module",
   "scripts": {
@@ -28,19 +28,20 @@
   "homepage": "https://github.com/zarif98/deckysales",
   "devDependencies": {
     "@decky/rollup": "^1.0.2",
-    "@decky/ui": "^4.12.0",
-    "@rollup/rollup-linux-x64-musl": "^4.53.3",
-    "@types/react": "19.1.1",
-    "@types/react-dom": "19.1.1",
-    "@types/webpack": "^5.28.0",
-    "rollup": "^4.53.3",
-    "typescript": "^5.6.2",
-    "vitest": "^2.1.9"
+    "@decky/ui": "^4.16.5",
+    "@rollup/rollup-linux-x64-musl": "^4.70.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/webpack": "^5.28.5",
+    "rollup": "^4.70.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@decky/api": "^1.1.3",
-    "react-icons": "^4.4.0",
-    "tslib": "^2.7.0"
+    "@decky/api": "~1.1.3",
+    "react-icons": "^5.7.0",
+    "tslib": "^2.9.1"
   },
   "pnpm": {
     "peerDependencyRules": {
@@ -51,8 +52,8 @@
     }
   },
   "contributors": [
-    "Elias (ebdevag) \u2014 original author of Deckdeals, which this is forked from",
-    "Eugene Chefranov \u2014 Russian and Ukrainian translations"
+    "Elias (ebdevag) — original author of Deckdeals, which this is forked from",
+    "Eugene Chefranov — Russian and Ukrainian translations"
   ],
   "packageManager": "pnpm@9.15.9"
 }

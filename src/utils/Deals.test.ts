@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Deal, buildRowDeals, dealKey, diffAnnouncements, formatRowPrice, normalizeDeal, normalizeDeals, pickWishlistDeal, planAnnouncements, sortRowDeals, storePageUrlFor } from "./Deals";
+import { Deal, RowDeal, buildRowDeals, carryOverTitles, fillMissingTitles, dealKey, diffAnnouncements, formatRowPrice, normalizeDeal, normalizeDeals, pickWishlistDeal, planAnnouncements, sortRowDeals, storePageUrlFor } from "./Deals";
 
 const deal = (overrides: Partial<Deal> = {}): Deal => ({
     amount: 10,
@@ -318,5 +318,58 @@ describe("normalizeDeals tie-break", () => {
 
     it("still puts a strictly cheaper store ahead of Steam", () => {
         expect(normalizeDeals([raw(61, 39.99), raw(37, 29.99)])[0].storeId).toBe(37);
+    });
+});
+
+describe("deal titles", () => {
+    const row = (gameId: string, title?: string): RowDeal => ({ gameId, amount: 5, currency: "USD", cut: 50, store: "GOG", ...(title ? { title } : {}) });
+
+    it("carries a title over when the game is unchanged", () => {
+        const rows = { "570": row("g-570"), "730": row("g-730") };
+        carryOverTitles(rows, { "570": row("g-570", "Dota 2"), "730": row("g-OTHER", "Wrong") });
+
+        expect(rows["570"].title).toBe("Dota 2");
+        expect(rows["730"].title).toBeUndefined();
+    });
+
+    it("ignores a previous list that isn't an object", () => {
+        const rows = { "570": row("g-570") };
+        carryOverTitles(rows, null);
+        carryOverTitles(rows, []);
+        expect(rows["570"].title).toBeUndefined();
+    });
+
+    it("looks titles up several at a time, not one after another", async () => {
+        const rows = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [String(i), row(`g-${i}`)]));
+        let inFlight = 0, peak = 0;
+        const lookup = async (id: string) => {
+            inFlight++; peak = Math.max(peak, inFlight);
+            await new Promise(r => setTimeout(r, 5));
+            inFlight--;
+            return `Title ${id}`;
+        };
+
+        expect(await fillMissingTitles(rows, lookup, { concurrency: 6 })).toBe(true);
+        expect(peak).toBe(6);
+        expect(Object.values(rows).every(r => r.title?.startsWith("Title g-"))).toBe(true);
+    });
+
+    it("skips rows that already have a title and survives failed lookups", async () => {
+        const rows = { a: row("g-a", "Known"), b: row("g-b"), c: row("g-c") };
+        const asked: string[] = [];
+        const lookup = async (id: string) => { asked.push(id); if (id === "g-b") throw new Error("down"); return "Found"; };
+
+        await fillMissingTitles(rows, lookup);
+
+        expect(asked.sort()).toEqual(["g-b", "g-c"]);
+        expect(rows.b.title).toBeUndefined();
+        expect(rows.c.title).toBe("Found");
+    });
+
+    it("stops early when asked", async () => {
+        const rows = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [String(i), row(`g-${i}`)]));
+        let calls = 0;
+        await fillMissingTitles(rows, async () => { calls++; return "x"; }, { concurrency: 1, shouldStop: () => calls >= 3 });
+        expect(calls).toBe(3);
     });
 });

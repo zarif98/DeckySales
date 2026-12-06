@@ -19,7 +19,13 @@ updates:
       minor-and-patch:
         update-types: ["minor", "patch"]
 
-
+    # These need Decky Loader 4, still in pre-release. They pass CI but fail on
+    # stable Decky (3.x), so hold them until Decky 4 is released.
+    ignore:
+      - dependency-name: "@decky/api"
+        versions: [">=1.2.0"]
+      - dependency-name: "@decky/ui"
+        versions: [">=5.0.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

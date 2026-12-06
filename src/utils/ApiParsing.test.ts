@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+    isLocalDebuggerSocket,
+    isSteamStoreUrl,
+    storeAppIdFromUrl,
     parseDynamicStoreWishlist,
     buildShopsParam,
     isValidAppId,
@@ -320,5 +323,42 @@ describe("parseDynamicStoreWishlist", () => {
         ["a wishlist that is not an array", { rgWishlist: "nope" }],
     ])("returns null for %s so the caller falls back", (_label, payload) => {
         expect(parseDynamicStoreWishlist(payload, 500)).toBeNull();
+    });
+});
+
+describe("store tab checks", () => {
+    it.each([
+        ["https://store.steampowered.com/", true],
+        ["https://store.steampowered.com/app/570/Dota_2/", true],
+        ["http://store.steampowered.com/app/570/", false],
+        ["https://store.steampowered.com.evil.com/app/570/", false],
+        ["https://evil.com/?https://store.steampowered.com/app/570/", false],
+        ["https://steamcommunity.com/app/570", false],
+        ["not a url", false],
+    ])("isSteamStoreUrl(%s) is %s", (url, expected) => {
+        expect(isSteamStoreUrl(url)).toBe(expected);
+    });
+
+    it.each([
+        ["https://store.steampowered.com/app/570/Dota_2/", "570"],
+        ["https://store.steampowered.com/app/1086940", "1086940"],
+        ["https://store.steampowered.com/app/570/?snr=1_5_9__205", "570"],
+        ["https://store.steampowered.com/", null],
+        ["https://store.steampowered.com/wishlist/app/570/", null],
+        ["https://evil.com/app/570/", null],
+    ])("storeAppIdFromUrl(%s) is %s", (url, expected) => {
+        expect(storeAppIdFromUrl(url)).toBe(expected);
+    });
+
+    it.each([
+        ["ws://localhost:8080/devtools/page/ABC", true],
+        ["ws://127.0.0.1:8080/devtools/page/ABC", true],
+        ["ws://192.168.0.5:8080/devtools/page/ABC", false],
+        ["ws://localhost:9222/devtools/page/ABC", false],
+        ["wss://localhost:8080/devtools/page/ABC", false],
+        ["ws://localhost.evil.com:8080/x", false],
+        [undefined, false],
+    ])("isLocalDebuggerSocket(%s) is %s", (url, expected) => {
+        expect(isLocalDebuggerSocket(url)).toBe(expected);
     });
 });

@@ -168,3 +168,33 @@ export function parseCurrencyApiRates(payload: unknown, base: string): ParsedRat
 export function isValidCurrencyCode(code: string): boolean {
     return /^[A-Z]{3}$/.test(code);
 }
+
+/** True only for an https URL whose host is exactly store.steampowered.com. */
+export function isSteamStoreUrl(url: unknown): boolean {
+    if (typeof url !== "string") return false;
+    try {
+        const parsed = new URL(url);
+        return parsed.protocol === "https:" && parsed.hostname === "store.steampowered.com";
+    } catch {
+        return false;
+    }
+}
+
+/** The app id of a Steam store game page, or null for any other page. */
+export function storeAppIdFromUrl(url: unknown): string | null {
+    if (!isSteamStoreUrl(url)) return null;
+    return new URL(url as string).pathname.match(/^\/app\/(\d{1,12})(?:\/|$)/)?.[1] ?? null;
+}
+
+/** True only for the Steam client's local debugger socket (port 8080 on this machine). */
+export function isLocalDebuggerSocket(url: unknown): boolean {
+    if (typeof url !== "string") return false;
+    try {
+        const parsed = new URL(url);
+        return parsed.protocol === "ws:"
+            && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+            && parsed.port === "8080";
+    } catch {
+        return false;
+    }
+}

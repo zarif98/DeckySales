@@ -1,7 +1,7 @@
 import { Field, Navigation, PanelSection, PanelSectionRow } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { SETTINGS, Setting } from "../utils/Settings";
-import { RowDeal, formatRowPrice, sortRowDeals, storePageUrlFor } from "../utils/Deals";
+import { RowDeal, fillMissingTitles, formatRowPrice, sortRowDeals, storePageUrlFor } from "../utils/Deals";
 import { priceService } from "../service/PriceService";
 import { t } from "../l10n";
 
@@ -32,23 +32,12 @@ const DealsPage = () => {
             setDeals(current);
             setLoading(false);
 
-            // Titles are not known at check time - resolve the missing ones and
-            // write them back so a second visit is instant.
-            const missing = Object.entries(current)
-                .filter(([, deal]) => !deal.title && deal.gameId)
-                .slice(0, MAX_TITLE_LOOKUPS);
-            if (missing.length === 0) return;
-
-            let changed = false;
-            for (const [appId, deal] of missing) {
-                const title = await priceService.getGameTitle(deal.gameId);
-                if (!mounted) return;
-                if (title) {
-                    current[appId] = { ...current[appId], title };
-                    changed = true;
-                    setDeals({ ...current });
-                }
-            }
+            // Usually filled in by the check already; look up any stragglers.
+            const changed = await fillMissingTitles(current, id => priceService.getGameTitle(id), {
+                max: MAX_TITLE_LOOKUPS,
+                onTitle: () => { if (mounted) setDeals({ ...current }); },
+                shouldStop: () => !mounted,
+            });
 
             if (changed && mounted) {
                 await SETTINGS.save(Setting.WISHLIST_DEALS, current);

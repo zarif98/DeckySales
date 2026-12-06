@@ -5,6 +5,7 @@ import { priceService } from "../service/PriceService"
 import { exchangeRateService } from "../service/ExchangeRateService"
 import { SETTINGS, Setting } from "../utils/Settings"
 import { t } from "../l10n"
+import { isLocalDebuggerSocket, isSteamStoreUrl, storeAppIdFromUrl } from "../utils/ApiParsing"
 
 /*
  * StoreInjector is the bridge between Decky and the Steam Store webview.
@@ -63,7 +64,7 @@ export const injectStore = () => {
     }
 
     let storeWebSocket: WebSocket | null = null;
-    let retryTimer: NodeJS.Timeout | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let wsMessageId = 10; // Counter for WebSocket command IDs
 
     // =========================================================================
@@ -90,6 +91,8 @@ export const injectStore = () => {
         // We inject a script that runs in the context of the store page (Steam browser)
         const js = `
             (function() {
+                var pathParts = location.pathname.split("/");
+                if (location.hostname !== "store.steampowered.com" || pathParts[1] !== "app" || pathParts[2] !== "${appId}") return;
                 var appId = "${appId}";
                 var boxId = 'dbpc-deckysales-box-' + appId;
                 
@@ -267,6 +270,8 @@ export const injectStore = () => {
 
         const js = `
             (function() {
+                var pathParts = location.pathname.split("/");
+                if (location.hostname !== "store.steampowered.com" || pathParts[1] !== "app" || pathParts[2] !== "${appId}") return;
                 try {
                 var data = ${dataJson};
                 var error = ${errorJson};
@@ -1031,14 +1036,12 @@ export const injectStore = () => {
             return;
         }
 
-        if (!url.includes('https://store.steampowered.com')) {
+        if (!isSteamStoreUrl(url)) {
             CACHE.setValue(CACHE.APP_ID_KEY, "");
             return;
         }
 
-
-
-        const appId = url.match(/\/app\/([\d]+)\/?/)?.[1];
+        const appId = storeAppIdFromUrl(url);
         CACHE.setValue(CACHE.APP_ID_KEY, appId ?? "");
 
         // Inject button into the store page when we have an appId and plugin is enabled
@@ -1052,8 +1055,11 @@ export const injectStore = () => {
             // Small delay to let the store page finish rendering
             setTimeout(async () => {
                 try {
+                    if (!isStoreMounted || CACHE.getValue(CACHE.APP_ID_KEY) !== appId) return;
                     injectDeckySalesBox(appId);
                     const data = await priceService.getLowestPrice(appId);
+                    // The user may have moved on while prices were loading.
+                    if (!isStoreMounted || CACHE.getValue(CACHE.APP_ID_KEY) !== appId) return;
                     await updateDeckySalesBox(data ?? null, appId);
                 } catch {
                 }
@@ -1089,10 +1095,9 @@ export const injectStore = () => {
             }
 
             const tabs: Tab[] = JSON.parse(await response.text()) || [];
-            const storeTab = tabs.find((tab) => tab.url.includes('https://store.steampowered.com'));
+            const storeTab = tabs.find((tab) => isSteamStoreUrl(tab.url) && isLocalDebuggerSocket(tab.webSocketDebuggerUrl));
 
-            // Early return if no store tab / websocket
-            if (!storeTab || !storeTab.webSocketDebuggerUrl) {
+            if (!storeTab) {
                 if (retries > 0 && isStoreMounted) {
                     retryTimer = setTimeout(() => connectToStoreDebugger(retries - 1), 1000);
                     return;

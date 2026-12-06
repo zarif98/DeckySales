@@ -2,7 +2,7 @@ import { Navigation } from "@decky/ui";
 import { fetchNoCors, toaster } from "@decky/api";
 import { SETTINGS, Setting } from "../utils/Settings";
 import { priceService } from "./PriceService";
-import { DEALS_ROUTE, Deal, buildRowDeals, pickWishlistDeal, planAnnouncements, storePageUrlFor } from "../utils/Deals";
+import { DEALS_ROUTE, Deal, buildRowDeals, carryOverTitles, fillMissingTitles, pickWishlistDeal, planAnnouncements, storePageUrlFor } from "../utils/Deals";
 import { isValidSteamId64, parseDynamicStoreWishlist, parseWishlistAppIds } from "../utils/ApiParsing";
 import { t } from "../l10n";
 
@@ -19,7 +19,7 @@ interface WishlistCandidate {
 }
 
 class WishlistService {
-    private timer: NodeJS.Timeout | null = null;
+    private timer: ReturnType<typeof setTimeout> | null = null;
     private running = false;
     /** Bumped on every start/stop so a delayed first pass cannot re-arm a stopped watcher. */
     private generation = 0;
@@ -62,8 +62,8 @@ class WishlistService {
     public async stop() {
         this.generation++;
         if (this.timer) {
-            clearTimeout(this.timer as NodeJS.Timeout);
-            clearInterval(this.timer as NodeJS.Timeout);
+            clearTimeout(this.timer as ReturnType<typeof setTimeout>);
+            clearInterval(this.timer as ReturnType<typeof setTimeout>);
             this.timer = null;
         }
     }
@@ -250,8 +250,11 @@ class WishlistService {
             if (announce.length > 0) await this.announce(announce);
 
             await SETTINGS.save(Setting.WISHLIST_SEEN, nextSeen);
-            // Published for the wishlist page, which annotates matching rows.
-            await SETTINGS.save(Setting.WISHLIST_DEALS, buildRowDeals(candidates));
+            // Saved for the deals page, with titles filled in here so the page opens ready.
+            const rows = buildRowDeals(candidates);
+            carryOverTitles(rows, await SETTINGS.load(Setting.WISHLIST_DEALS));
+            await fillMissingTitles(rows, id => priceService.getGameTitle(id));
+            await SETTINGS.save(Setting.WISHLIST_DEALS, rows);
             await SETTINGS.save(Setting.WISHLIST_LAST_CHECK, Date.now());
             if (isFirstRun) await SETTINGS.save(Setting.WISHLIST_SEEDED, true);
 

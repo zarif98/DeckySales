@@ -183,3 +183,45 @@ export const DEALS_ROUTE = "/deckysales/deals";
 export function storePageUrlFor(appId: string): string {
     return `https://store.steampowered.com/app/${appId}/`;
 }
+
+/** Copy titles from a previous deals list onto rows for the same game. */
+export function carryOverTitles(rows: Record<string, RowDeal>, previous: unknown): void {
+    if (!previous || typeof previous !== "object" || Array.isArray(previous)) return;
+    for (const [appId, row] of Object.entries(rows)) {
+        const old = (previous as Record<string, any>)[appId];
+        if (!row.title && old?.gameId === row.gameId && typeof old?.title === "string" && old.title) {
+            row.title = old.title;
+        }
+    }
+}
+
+/**
+ * Look up missing titles a few at a time rather than one after another.
+ * Updates `rows` in place, calls `onTitle` as each arrives, and returns
+ * whether anything changed. `shouldStop` lets a closed page cancel early.
+ */
+export async function fillMissingTitles(
+    rows: Record<string, RowDeal>,
+    lookup: (gameId: string) => Promise<string | null>,
+    { concurrency = 6, max = 60, onTitle, shouldStop }: {
+        concurrency?: number; max?: number; onTitle?: () => void; shouldStop?: () => boolean;
+    } = {}
+): Promise<boolean> {
+    const queue = Object.entries(rows).filter(([, row]) => !row.title && row.gameId).slice(0, max);
+    let changed = false;
+    const worker = async () => {
+        for (let next = queue.shift(); next; next = queue.shift()) {
+            if (shouldStop?.()) return;
+            const [appId, row] = next;
+            const title = await lookup(row.gameId).catch(() => null);
+            if (shouldStop?.()) return;
+            if (title) {
+                rows[appId] = { ...rows[appId], title };
+                changed = true;
+                onTitle?.();
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
+    return changed;
+}
